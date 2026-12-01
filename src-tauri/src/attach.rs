@@ -26,6 +26,35 @@ pub fn clipboard_files() -> Vec<String> {
     }
 }
 
+/// Puts files on the clipboard as Explorer does, so Ctrl+V pastes them in Explorer, in another
+/// program or back in Tern. `cut`: Explorer moves them instead of copying. The paths also go on
+/// as text, for pasting into a text field.
+#[tauri::command]
+pub fn set_clipboard_files(paths: Vec<String>, cut: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use clipboard_win::{options::NoClear, raw, Clipboard};
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let _open = Clipboard::new_attempts(10).map_err(|e| e.to_string())?;
+        raw::empty().map_err(|e| e.to_string())?;
+        raw::set_file_list(&paths).map_err(|e| e.to_string())?;
+        // DROPEFFECT_MOVE (2) or DROPEFFECT_COPY | DROPEFFECT_LINK (5), as Explorer writes it.
+        if let Some(fmt) = raw::register_format("Preferred DropEffect") {
+            let effect: u32 = if cut { 2 } else { 5 };
+            let _ = raw::set_without_clear(fmt.get(), &effect.to_le_bytes());
+        }
+        let _ = raw::set_string_with(&paths.join("\r\n"), NoClear);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (paths, cut);
+        Err("not supported on this system".into())
+    }
+}
+
 /// Saves image bytes sent as the raw request body; the `x-ext` header gives the extension.
 /// Returns the saved file's path.
 #[tauri::command]

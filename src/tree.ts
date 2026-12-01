@@ -311,7 +311,7 @@ export class FileTree {
       e.preventDefault();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.code === "KeyV" && this.clipboard.length) {
+    if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") {
       this.paste(this.targetDir());
       e.preventDefault();
       return;
@@ -476,6 +476,8 @@ export class FileTree {
     this.paintCut();
     const n = this.clipboard.length;
     const name = baseName(this.clipboard[0]);
+    // Also on the system clipboard, so Explorer and other programs can paste them.
+    invoke("set_clipboard_files", { paths: this.clipboard, cut }).catch((err) => console.warn("clipboard", err));
     if (cut) toast(n === 1 ? t("Cut {name}", { name }) : t("Cut {n} items", { n }));
     else toast(n === 1 ? t("Copied {name}", { name }) : t("Copied {n} items", { n }));
   }
@@ -494,6 +496,10 @@ export class FileTree {
   }
 
   private async paste(dir: string) {
+    // Files copied since in Explorer (or anywhere else) win over the ones taken here.
+    const system = await invoke<string[]>("clipboard_files").catch(() => [] as string[]);
+    const same = system.length === this.clipboard.length && system.every((p, i) => key(p) === key(this.clipboard[i]));
+    if (system.length && !same) return this.addFiles(system, dir);
     if (!this.clipboard.length) return;
     if (!this.clipCut) return this.addFiles(this.clipboard, dir);
     // Cut: move each item (skipping a folder pasted into itself); the clipboard empties after.

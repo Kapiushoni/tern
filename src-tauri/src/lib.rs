@@ -39,6 +39,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             attach::clipboard_files,
+            attach::set_clipboard_files,
             attach::save_paste,
             attach::file_info,
             files::read_text,

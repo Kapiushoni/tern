@@ -122,8 +122,11 @@ export class TermSession {
     });
     this.term.loadAddon(this.fit);
     this.steadyMouse();
+    this.clipboardWrites();
 
     this.term.onData((data) => {
+      data = this.dropOtherButtons(data);
+      if (!data) return;
       this.send(data);
       if (this.id !== null) this.onInput(data);
     });
@@ -131,6 +134,8 @@ export class TermSession {
     // bytes, or the mouse would not work in programs that ask for that encoding.
     this.term.onBinary((data) => {
       if (this.id === null) return;
+      data = this.dropOtherButtons(data);
+      if (!data) return;
       const bytes = Array.from(data, (c) => c.charCodeAt(0) & 0xff);
       invoke("pty_write_bytes", { id: this.id, data: bytes }).catch(() => {});
     });
@@ -175,6 +180,7 @@ export class TermSession {
 
   /** `resume`: a Claude session id, "continue", or nothing for a fresh session. */
   async start(kind: TermKind, cwd: string, tab: string, resume?: string, args?: string[]): Promise<void> {
+    this.kind = kind;
     const onData = new Channel<ArrayBuffer>();
     const decoder = new TextDecoder();
     let seen = 0;
@@ -268,6 +274,47 @@ export class TermSession {
       return false; // xterm applies it as usual
     });
   }
+
+  /**
+   * OSC 52: a program puts text on the clipboard. Claude Code's full-screen view takes the mouse
+   * (hover highlights, clickable rows), selects text itself and copies it this way; without this
+   * handler the selection was never copied. Reading the clipboard ("?") is refused on purpose: it
+   * would let any program in the terminal see what the user copied elsewhere.
+   */
+  private clipboardWrites() {
+    this.term.parser.registerOscHandler(52, (data) => {
+      const semi = data.indexOf(";");
+      if (semi < 0) return true;
+      const payload = data.slice(semi + 1);
+      if (!payload || payload === "?") return true;
+      let text: string;
+      try {
+        const bin = atob(payload);
+        text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+      } catch {
+        return true; // not base64
+      }
+      if (!text) return true;
+      navigator.clipboard.writeText(text).catch(() => toast(t("Could not copy")));
+      return true;
+    });
+  }
+
+  /**
+   * Claude Code pastes the clipboard when it is sent a right or middle click (a touchpad corner or
+   * a three-finger tap is enough), so a stray click typed text into the prompt. In Claude tabs those
+   * clicks are not passed on: only Ctrl+V pastes. Left clicks, motion and the wheel go through.
+   */
+  private dropOtherButtons(data: string) {
+    if (this.kind !== "claude" || !data.startsWith("\x1b[")) return data;
+    const other = (b: number) => !(b & 64) && ((b & 3) === 1 || (b & 3) === 2);
+    return data
+      .replace(/\x1b\[<(\d+);\d+;\d+[Mm]/g, (m, b) => (other(+b) ? "" : m)) // SGR
+      .replace(/\x1b\[(\d+);\d+;\d+M/g, (m, b) => (other(+b - 32) ? "" : m)) // urxvt
+      .replace(/\x1b\[M([\s\S])[\s\S]{2}/g, (m, b: string) => (other(b.charCodeAt(0) - 32) ? "" : m)); // X10
+  }
+
+  private kind: TermKind | null = null;
 
   send(data: string) {
     if (this.id === null) this.pending.push(data);
