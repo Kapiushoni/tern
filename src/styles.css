@@ -584,6 +584,35 @@ audio.ed-image { width: calc(100% - 32px); height: 40px; box-shadow: none; }
 .pdf-preview { width: 100%; height: 100%; border: 0; display: block; }
 .ed-message { padding: 24px; color: var(--dim); }
 
+/* Office files (office.ts): Word pages on a dimmed desk, spreadsheets as a grid with sheet tabs. */
+.office-host { position: absolute; inset: 0; }
+.docx-view { height: 100%; overflow: auto; }
+.docx-view .docx-wrapper { background: var(--panel); padding: 24px 16px; }
+.docx-view .docx-wrapper > section.docx { box-shadow: 0 0 0 1px var(--line), 0 6px 24px rgba(0, 0, 0, 0.35); margin-bottom: 24px; }
+.sheet-view { height: 100%; display: flex; flex-direction: column; }
+.sheet-grid { flex: 1; min-height: 0; overflow: auto; }
+.sheet-table table { border-collapse: separate; border-spacing: 0; font-size: 12.5px; color: var(--fg); }
+.sheet-table th, .sheet-table td {
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  padding: 3px 8px; white-space: pre; max-width: 420px; overflow: hidden; text-overflow: ellipsis;
+  text-align: left; vertical-align: top;
+}
+.sheet-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-table th { background: var(--panel); color: var(--dim); font-weight: 500; position: sticky; z-index: 1; }
+.sheet-table thead th { top: 0; text-align: center; }
+.sheet-table tbody th { left: 0; text-align: right; min-width: 36px; }
+.sheet-table thead th:first-child { left: 0; z-index: 2; }
+.sheet-table td[title] { cursor: help; }
+.sheet-note, .sheet-empty { padding: 10px 12px; color: var(--dim); }
+.sheet-tabs { display: flex; gap: 2px; overflow-x: auto; border-top: 1px solid var(--line); background: var(--panel); padding: 0 6px; flex: none; }
+.sheet-tabs[hidden] { display: none; }
+.sheet-tabs button {
+  background: none; border: 0; border-top: 2px solid transparent; color: var(--dim);
+  padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.sheet-tabs button:hover { color: var(--fg); }
+.sheet-tabs button.active { color: var(--accent); border-top-color: var(--accent); }
+
 .md-preview {
   height: 100%;
   overflow: auto;

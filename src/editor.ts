@@ -2,6 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { CodeEditor } from "./cm";
 import { isImage } from "./attach";
 import { t, tx } from "./i18n";
+import { CONVERT_EXT, DOCX_EXT, SHEET_EXT, renderDocx, renderSheet } from "./office";
 
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 const isMarkdown = (p: string) => /\.(md|markdown)$/i.test(p);
@@ -16,6 +17,7 @@ function mediaKind(p: string): "image" | "video" | "audio" | "pdf" | null {
   if (/\.pdf$/i.test(p)) return "pdf";
   return null;
 }
+const isOffice = (p: string) => DOCX_EXT.test(p) || SHEET_EXT.test(p) || CONVERT_EXT.test(p);
 /** Files with a second, rendered view. */
 const hasPreview = (p: string) => isMarkdown(p) || isHtml(p);
 
@@ -114,7 +116,10 @@ export class Editor {
     this.modeBtn.hidden = !hasPreview(path);
 
     const media = mediaKind(path);
-    if (media) {
+    if (isOffice(path)) {
+      this.mode = "image";
+      await this.showOffice(path);
+    } else if (media) {
       // Streamed by the asset protocol (with range requests), so size does not matter.
       this.mode = "image";
       const src = convertFileSrc(path) + `?t=${Date.now()}`;
@@ -242,6 +247,43 @@ export class Editor {
     }
   }
 
+  /** Word documents and spreadsheets, read-only (see office.ts). */
+  private async showOffice(path: string) {
+    const still = () => this.path === path;
+    const loading = document.createElement("div");
+    loading.className = "ed-message";
+    loading.textContent = t("Opening…");
+    // A reload after a change on disk keeps the old view until the new one is ready.
+    if (!this.body.querySelector(".office-host, .pdf-preview")) this.body.replaceChildren(loading);
+    try {
+      if (CONVERT_EXT.test(path)) {
+        const pdf = await invoke<string>("office_to_pdf", { path });
+        if (!still()) return;
+        const f = document.createElement("iframe");
+        f.className = "pdf-preview";
+        f.src = convertFileSrc(pdf);
+        this.body.replaceChildren(f);
+        return;
+      }
+      const res = await fetch(convertFileSrc(path) + `?t=${Date.now()}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      const data = await res.arrayBuffer();
+      if (!still()) return;
+      const host = document.createElement("div");
+      host.className = "office-host";
+      if (DOCX_EXT.test(path)) await renderDocx(host, data);
+      else await renderSheet(host, data);
+      if (still()) this.body.replaceChildren(host);
+    } catch (err) {
+      if (!still()) return;
+      this.message(
+        String(err) === "no-converter"
+          ? t("To open .doc files, Microsoft Word or LibreOffice must be installed.")
+          : t("Can't open the file: {error}", { error: String(err) }),
+      );
+    }
+  }
+
   private message(text: string) {
     this.code?.destroy();
     this.code = null;
@@ -307,6 +349,15 @@ export class Editor {
       }
     }
     if (!this.path || !paths.some((p) => samePath(p, this.path!))) return;
+    if (this.mode === "image" && isOffice(this.path)) {
+      // Redrawn once the writes settle (a program saving a workbook writes it in several steps).
+      const path = this.path;
+      clearTimeout(this.reloadTimer);
+      this.reloadTimer = window.setTimeout(() => {
+        if (this.path === path) this.showOffice(path);
+      }, 400);
+      return;
+    }
     if (this.mode === "image") {
       // Only images reload: restarting a video or PDF on every write would be annoying.
       const img = this.body.querySelector<HTMLImageElement>("img");

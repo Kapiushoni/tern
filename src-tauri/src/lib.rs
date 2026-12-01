@@ -5,6 +5,7 @@ mod fs;
 mod git;
 mod hooks;
 mod lsp;
+mod office;
 mod preview;
 mod plugin_host;
 mod plugins;
@@ -40,6 +41,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             attach::clipboard_files,
             attach::set_clipboard_files,
+            office::office_to_pdf,
             attach::save_paste,
             attach::file_info,
             files::read_text,
